@@ -10,7 +10,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,7 +52,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scheduleSecurityMonitor(this)
@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
-                            Text("ANDROID SHIELD 2.0", color = Color(0xFF55D6BE),
+                            Text("ANDROID SHIELD 2.1.0", color = Color(0xFF55D6BE),
                                 style = MaterialTheme.typography.labelLarge)
                             Text("Pusat Keamanan", color = Color.White,
                                 style = MaterialTheme.typography.headlineMedium)
@@ -327,34 +327,6 @@ private fun SecurityCard(title: String, detail: String, status: CheckStatus) {
     }
 }
 
-private fun scanVisibleApps(context: Context): List<InstalledApp> {
-    val pm = context.packageManager
-    return runCatching {
-        pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .asSequence()
-            .filter { it.packageName != context.packageName }
-            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
-            .map { info ->
-                val label = runCatching { pm.getApplicationLabel(info).toString() }
-                    .getOrDefault(info.packageName)
-                @Suppress("DEPRECATION")
-                val installer = runCatching {
-                    if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(info.packageName).installingPackageName
-                    else pm.getInstallerPackageName(info.packageName)
-                }.getOrNull()
-                InstalledApp(
-                    packageName = info.packageName,
-                    label = label,
-                    note = if (installer == null) "Sumber pemasangan tidak diketahui — tinjau manual."
-                    else "Installer: $installer",
-                    review = installer == null
-                )
-            }
-            .sortedWith(compareByDescending<InstalledApp> { it.review }.thenBy { it.label.lowercase() })
-            .toList()
-    }.getOrDefault(emptyList())
-}
-
 private fun scheduleSecurityMonitor(context: Context) {
     val request = PeriodicWorkRequestBuilder<SecurityMonitorWorker>(12, TimeUnit.HOURS).build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork(
@@ -407,13 +379,6 @@ private fun runSecurityChecks(context: Context): List<SecurityCheck> {
         SecurityCheck("Versi Android", "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}", CheckStatus.INFO, "device")
     )
 }
-
-private data class InstalledApp(
-    val packageName: String,
-    val label: String,
-    val note: String,
-    val review: Boolean
-)
 
 private data class SecurityCheck(
     val title: String,
