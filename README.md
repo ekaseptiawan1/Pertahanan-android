@@ -2,6 +2,11 @@
 
 Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasar pada perangkat Android tanpa root.
 
+## Versi 2.2.0
+- Semua fitur 2.1.0.
+- Tombol hapus seluruh Security History dengan dialog konfirmasi.
+- Penghapusan hanya menghapus catatan riwayat lokal; tidak memengaruhi hasil pemindaian aplikasi atau pengaturan perangkat.
+
 ## Versi 2.1.0
 - Inventaris aplikasi non-sistem yang terlihat oleh Android.
 - Indikator tinjauan berdasarkan sumber pemasangan yang tidak diketahui dan izin sensitif yang diizinkan.
@@ -37,5 +42,5 @@ Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasa
 
 ## Tahap berikutnya
 1. Implementasi Play Integrity Standard API dan endpoint backend verifikasi.
-2. Pengaturan riwayat dan opsi penghapusan data lokal.
+2. Pengaturan monitoring dan preferensi notifikasi.
 3. Pengujian kompatibilitas Android 8–15, audit dependensi, dan hardening release.
