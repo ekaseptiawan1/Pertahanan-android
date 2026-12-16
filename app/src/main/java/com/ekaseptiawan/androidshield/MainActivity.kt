@@ -28,8 +28,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +71,7 @@ class MainActivity : FragmentActivity() {
             var apps by remember { mutableStateOf(scanVisibleApps(this)) }
             val historyDatabase = remember { SecurityHistoryDatabase.getInstance(applicationContext) }
             var history by remember { mutableStateOf(emptyList<SecurityScanHistory>()) }
+            var showClearHistoryDialog by remember { mutableStateOf(false) }
             val coroutineScope = rememberCoroutineScope()
             LaunchedEffect(Unit) {
                 history = historyDatabase.historyDao().getLatest()
@@ -91,6 +95,25 @@ class MainActivity : FragmentActivity() {
                 )
             ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    if (showClearHistoryDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showClearHistoryDialog = false },
+                            title = { Text("Hapus semua riwayat?") },
+                            text = { Text("Seluruh catatan Security History yang tersimpan di perangkat ini akan dihapus. Tindakan ini tidak dapat dibatalkan.") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    coroutineScope.launch {
+                                        historyDatabase.historyDao().clear()
+                                        history = emptyList()
+                                        showClearHistoryDialog = false
+                                    }
+                                }) { Text("Hapus", color = Color(0xFFFF8A80)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showClearHistoryDialog = false }) { Text("Batal") }
+                            }
+                        )
+                    }
                     LazyColumn(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -221,6 +244,14 @@ class MainActivity : FragmentActivity() {
                             if (history.isEmpty()) {
                                 Text("Belum ada riwayat. Tekan tombol Periksa ulang untuk menyimpan hasil pertama.",
                                     color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Button(
+                                    onClick = { showClearHistoryDialog = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null)
+                                    Text("  Hapus semua riwayat")
+                                }
                             }
                         }
                         item { SectionTitle("NETWORK SECURITY") }
