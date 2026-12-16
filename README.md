@@ -7,6 +7,9 @@ Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasa
 - Indikator tinjauan berdasarkan sumber pemasangan yang tidak diketahui dan izin sensitif yang diizinkan.
 - Permission Analyzer untuk kamera, mikrofon, lokasi, kontak, telepon, SMS, media, penyimpanan, notifikasi, dan sensor.
 - Ringkasan izin yang diminta serta status izin saat ini (diizinkan/belum diizinkan).
+- Security History lokal menggunakan Room Database, menyimpan hingga 50 ringkasan pemeriksaan terbaru.
+- Riwayat memuat waktu pemeriksaan, jumlah aplikasi terlihat/perlu ditinjau, izin sensitif, dan indikator perangkat.
+- Data riwayat tersimpan di perangkat dan tidak dikirim ke server.
 
 ## Riwayat versi 2.0.0
 - Inventaris aplikasi non-sistem yang terlihat oleh Android.
@@ -34,5 +37,5 @@ Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasa
 
 ## Tahap berikutnya
 1. Implementasi Play Integrity Standard API dan endpoint backend verifikasi.
-2. Riwayat temuan lokal dan pengaturan jadwal.
+2. Pengaturan riwayat dan opsi penghapusan data lokal.
 3. Pengujian kompatibilitas Android 8–15, audit dependensi, dan hardening release.
