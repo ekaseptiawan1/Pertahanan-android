@@ -129,9 +129,45 @@ class MainActivity : ComponentActivity() {
                         items(apps, key = { it.packageName }) { app ->
                             SecurityCard(
                                 app.label,
-                                "${app.packageName}\n${app.note}",
-                                if (app.review) CheckStatus.WARNING else CheckStatus.OK
+                                buildString {
+                                    append(app.packageName)
+                                    append("\nSumber pemasangan: ")
+                                    append(app.installer ?: "Tidak diketahui — tinjau manual")
+                                    append("\nIndikator: ")
+                                    append(
+                                        when {
+                                            app.installer == null && app.permissions.any { it.granted } -> "Sumber pemasangan tidak diketahui dan ada izin sensitif aktif."
+                                            app.installer == null -> "Sumber pemasangan tidak diketahui."
+                                            app.permissions.any { it.granted } -> "Ada izin sensitif yang saat ini diizinkan."
+                                            else -> "Tidak ada indikator tinjauan dari pemeriksaan ini."
+                                        }
+                                    )
+                                },
+                                if (app.needsReview) CheckStatus.WARNING else CheckStatus.OK
                             )
+                        }
+                        item { SectionTitle("PERMISSION ANALYZER") }
+                        item {
+                            val grantedCount = apps.sumOf { app -> app.permissions.count { it.granted } }
+                            SecurityCard(
+                                "Ringkasan izin sensitif",
+                                "Izin sensitif terdeteksi: ${apps.sumOf { it.permissions.size }} · Saat ini diizinkan: $grantedCount. Izin yang diminta tidak otomatis berarti disalahgunakan.",
+                                CheckStatus.INFO
+                            )
+                        }
+                        items(apps.filter { it.permissions.isNotEmpty() }, key = { "permission-${it.packageName}" }) { app ->
+                            SecurityCard(
+                                app.label,
+                                app.permissions.joinToString("\n") { permission ->
+                                    "${permission.category}: ${permission.label} — " +
+                                        if (permission.granted) "DIIZINKAN" else "BELUM DIIZINKAN"
+                                },
+                                if (app.permissions.any { it.granted }) CheckStatus.WARNING else CheckStatus.INFO
+                            )
+                        }
+                        item {
+                            Text("Hanya aplikasi yang terlihat oleh Android Shield yang dapat diperiksa. Daftar izin dibatasi pada kategori sensitif terpilih; ini bukan audit seluruh izin atau bukti malware.",
+                                color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                         item {
                             Text("Catatan: Android membatasi visibilitas paket. Daftar ini tidak selalu mencakup semua aplikasi; Android Shield tidak membaca data privat aplikasi lain.",
