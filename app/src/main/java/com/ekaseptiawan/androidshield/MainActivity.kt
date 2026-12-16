@@ -1,7 +1,10 @@
 package com.ekaseptiawan.androidshield
 
+import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -9,6 +12,8 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -41,15 +47,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        scheduleSecurityMonitor(this)
+
         setContent {
             var report by remember { mutableStateOf(runSecurityChecks(this)) }
-            var protected by remember { mutableStateOf(false) }
-            var unlocked by remember { mutableStateOf(false) }
-            var biometricMessage by remember { mutableStateOf("Perlindungan biometrik mengunci fitur di dalam Android Shield.") }
+            var apps by remember { mutableStateOf(scanVisibleApps(this)) }
+            var protectedPageOpen by remember { mutableStateOf(false) }
+            var biometricMessage by remember { mutableStateOf("Halaman terlindungi hanya terbuka setelah autentikasi berhasil.") }
+
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                biometricMessage = if (granted) "Izin notifikasi diberikan." else "Notifikasi belum diizinkan. Pemantauan tetap berjalan, tetapi pemberitahuan tidak dapat ditampilkan."
+            }
 
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -65,12 +83,11 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
-                            Text("ANDROID SHIELD", color = Color(0xFF55D6BE),
+                            Text("ANDROID SHIELD 2.0", color = Color(0xFF55D6BE),
                                 style = MaterialTheme.typography.labelLarge)
                             Text("Pusat Keamanan", color = Color.White,
                                 style = MaterialTheme.typography.headlineMedium)
-                            Text("Perlindungan perangkat · Mode tanpa root",
-                                color = Color.LightGray)
+                            Text("Perlindungan perangkat · Mode tanpa root", color = Color.LightGray)
                         }
                         item {
                             Card(
@@ -82,43 +99,52 @@ class MainActivity : ComponentActivity() {
                                     Text("RINGKASAN KEAMANAN", color = Color(0xFF9CEBDD))
                                     Spacer(Modifier.height(8.dp))
                                     Text(
-                                        if (report.any { it.status == CheckStatus.WARNING })
-                                            "Perlu perhatian"
-                                        else "Pemeriksaan selesai",
+                                        if (report.any { it.status == CheckStatus.WARNING }) "Perlu perhatian" else "Pemeriksaan selesai",
                                         color = Color.White,
                                         style = MaterialTheme.typography.headlineSmall
                                     )
-                                    Text("Temuan: ${report.count { it.status == CheckStatus.WARNING }} · Informasi: ${report.count { it.status == CheckStatus.INFO }}",
+                                    Text("Temuan: ${report.count { it.status == CheckStatus.WARNING }} · Aplikasi terlihat: ${apps.size}",
                                         color = Color(0xFFD5E7E7))
                                 }
                             }
                         }
                         item {
-                            Button(onClick = { report = runSecurityChecks(this@MainActivity) },
-                                modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = {
+                                report = runSecurityChecks(this@MainActivity)
+                                apps = scanVisibleApps(this@MainActivity)
+                            }, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Default.Refresh, contentDescription = null)
-                                Text("  Periksa keamanan sekarang")
+                                Text("  Periksa ulang perangkat & aplikasi")
                             }
                         }
-                        item { SectionTitle("ANTI-MALWARE") }
+                        item { SectionTitle("PEMINDAIAN APLIKASI") }
                         item {
                             SecurityCard(
-                                "Pemeriksaan aplikasi berisiko",
-                                "Android Shield versi ini belum melakukan pemindaian antivirus penuh. Periksa aplikasi melalui Google Play Protect dan hapus aplikasi yang tidak dikenal.",
+                                "Inventaris aplikasi",
+                                "Menampilkan aplikasi non-sistem yang terlihat oleh Android. Label 'perlu ditinjau' hanya indikator sumber pemasangan yang tidak diketahui, bukan bukti malware.",
                                 CheckStatus.INFO
                             )
                         }
+                        items(apps, key = { it.packageName }) { app ->
+                            SecurityCard(
+                                app.label,
+                                "${app.packageName}\n${app.note}",
+                                if (app.review) CheckStatus.WARNING else CheckStatus.OK
+                            )
+                        }
+                        item {
+                            Text("Catatan: Android membatasi visibilitas paket. Daftar ini tidak selalu mencakup semua aplikasi; Android Shield tidak membaca data privat aplikasi lain.",
+                                color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
                         item { SectionTitle("NETWORK SECURITY") }
-                        items(report.filter { it.group == "network" }.size) { index ->
-                            val item = report.filter { it.group == "network" }[index]
-                            SecurityCard(item.title, item.detail, item.status)
+                        items(report.filter { it.group == "network" }) { check ->
+                            SecurityCard(check.title, check.detail, check.status)
                         }
-                        item { SectionTitle("INTRUSION DETECTION") }
-                        items(report.filter { it.group == "device" }.size) { index ->
-                            val item = report.filter { it.group == "device" }[index]
-                            SecurityCard(item.title, item.detail, item.status)
+                        item { SectionTitle("KONDISI KEAMANAN PERANGKAT") }
+                        items(report.filter { it.group == "device" }) { check ->
+                            SecurityCard(check.title, check.detail, check.status)
                         }
-                        item { SectionTitle("APP LOCK · BIOMETRIK") }
+                        item { SectionTitle("APP LOCK · HALAMAN INTERNAL") }
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -126,71 +152,74 @@ class MainActivity : ComponentActivity() {
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF102334))
                             ) {
                                 Column(Modifier.padding(16.dp)) {
-                                    Text(if (protected) "Kunci fitur: AKTIF" else "Kunci fitur: NONAKTIF",
-                                        color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        if (protectedPageOpen) "Halaman terlindungi: TERBUKA" else "Halaman terlindungi: TERKUNCI",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
                                     Spacer(Modifier.height(6.dp))
                                     Text(biometricMessage, color = Color.LightGray)
                                     Spacer(Modifier.height(12.dp))
-                                    Button(
-                                        onClick = {
-                                            val canAuth = BiometricManager.from(this@MainActivity)
-                                                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                                            if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-                                                biometricMessage = "Biometrik atau kunci layar perangkat belum siap. Atur di Setelan Android."
-                                            } else {
-                                                val prompt = BiometricPrompt(
-                                                    this@MainActivity,
-                                                    ContextCompat.getMainExecutor(this@MainActivity),
-                                                    object : BiometricPrompt.AuthenticationCallback() {
-                                                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                                            protected = !protected
-                                                            unlocked = true
-                                                            biometricMessage = if (protected)
-                                                                "Fitur internal Android Shield sekarang memerlukan autentikasi."
-                                                            else "Kunci fitur internal dinonaktifkan."
-                                                        }
-                                                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                                                            biometricMessage = "Autentikasi dibatalkan atau gagal: $errString"
-                                                        }
-                                                    }
-                                                )
-                                                val info = BiometricPrompt.PromptInfo.Builder()
-                                                    .setTitle("Android Shield")
-                                                    .setSubtitle("Verifikasi untuk mengubah App Lock")
-                                                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                                                    .build()
-                                                prompt.authenticate(info)
-                                            }
+                                    if (!protectedPageOpen) {
+                                        Button(onClick = {
+                                            authenticateForProtectedPage(
+                                                activity = this@MainActivity,
+                                                onSuccess = {
+                                                    protectedPageOpen = true
+                                                    biometricMessage = "Autentikasi berhasil. Halaman internal sekarang terbuka."
+                                                },
+                                                onError = { biometricMessage = it }
+                                            )
+                                        }) {
+                                            Icon(Icons.Default.Lock, contentDescription = null)
+                                            Text("  Autentikasi untuk membuka halaman")
                                         }
-                                    ) {
-                                        Icon(Icons.Default.Lock, contentDescription = null)
-                                        Text("  Verifikasi & ubah App Lock")
-                                    }
-                                    if (protected) {
-                                        Text(if (unlocked) "Sesi fitur internal terbuka setelah autentikasi." else "Fitur terkunci.",
-                                            color = Color(0xFF9CEBDD))
+                                    } else {
+                                        Text("KONTEN INTERNAL", color = Color(0xFF55D6BE))
+                                        Text("Halaman contoh ini hanya dirender setelah autentikasi berhasil.",
+                                            color = Color.White)
+                                        Spacer(Modifier.height(8.dp))
+                                        Button(onClick = {
+                                            protectedPageOpen = false
+                                            biometricMessage = "Halaman dikunci kembali."
+                                        }) { Text("Kunci halaman") }
                                     }
                                 }
                             }
                         }
-                        item { SectionTitle("SECURITY MONITOR & CLOUD") }
+                        item { SectionTitle("SECURITY MONITOR OTOMATIS") }
                         item {
                             SecurityCard(
-                                "Security Monitor",
-                                "Pemeriksaan lokal berjalan saat tombol pemeriksaan ditekan. Pemantauan latar belakang dan notifikasi terjadwal belum diaktifkan.",
+                                "WorkManager aktif",
+                                "Pemeriksaan berkala dijadwalkan setiap 12 jam. Jika kunci layar aman tidak aktif atau ADB aktif, aplikasi akan mencoba mengirim notifikasi. Jadwal aktual dapat ditunda Android untuk menghemat baterai.",
                                 CheckStatus.INFO
                             )
                         }
                         item {
+                            Button(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= 33 &&
+                                        ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        biometricMessage = "Izin notifikasi sudah tersedia atau tidak diperlukan pada versi Android ini."
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Izinkan notifikasi keamanan") }
+                        }
+                        item { SectionTitle("CLOUD SECURITY · PLAY INTEGRITY") }
+                        item {
                             SecurityCard(
-                                "Cloud Integrity",
-                                "Belum terhubung ke backend Play Integrity. Integrasi memerlukan server tepercaya untuk memverifikasi token; pemeriksaan dari aplikasi saja tidak cukup.",
+                                "Backend belum dikonfigurasi",
+                                "Play Integrity memerlukan konfigurasi proyek Google Cloud/Play Console dan backend HTTPS untuk memverifikasi token. Jangan menaruh kredensial server di APK. Integrasi verifikasi belum aktif pada versi ini.",
                                 CheckStatus.INFO
                             )
                         }
                         item {
                             Text(
-                                "Catatan: Android membatasi akses aplikasi biasa. Aplikasi ini tidak dapat membaca data privat aplikasi lain, memblokir seluruh serangan, atau mengunci aplikasi lain. Tidak ada jaminan perangkat 100% bebas peretasan.",
+                                "Batasan: fitur ini bukan antivirus penuh, bukan inspeksi paket jaringan, dan tidak dapat mengunci aplikasi lain. Temuan bersifat indikator awal, bukan kepastian adanya serangan.",
                                 color = Color.LightGray,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -201,6 +230,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private fun authenticateForProtectedPage(activity: MainActivity, onSuccess: () -> Unit, onError: (String) -> Unit) {
+    val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    if (BiometricManager.from(activity).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+        onError("Atur biometrik atau kunci layar perangkat terlebih dahulu.")
+        return
+    }
+    val prompt = BiometricPrompt(
+        activity,
+        ContextCompat.getMainExecutor(activity),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onError("Autentikasi gagal/dibatalkan: $errString")
+        }
+    )
+    val info = BiometricPrompt.PromptInfo.Builder()
+        .setTitle("Android Shield")
+        .setSubtitle("Verifikasi untuk membuka halaman internal")
+        .setAllowedAuthenticators(authenticators)
+        .build()
+    prompt.authenticate(info)
+}
+
+private var currentActivity: MainActivity? = null
 
 @androidx.compose.runtime.Composable
 private fun SectionTitle(title: String) {
@@ -222,7 +276,7 @@ private fun SecurityCard(title: String, detail: String, status: CheckStatus) {
             }
             Text(
                 when (status) {
-                    CheckStatus.OK -> "AMAN"
+                    CheckStatus.OK -> "OK"
                     CheckStatus.WARNING -> "CEK"
                     CheckStatus.INFO -> "INFO"
                 },
@@ -237,6 +291,42 @@ private fun SecurityCard(title: String, detail: String, status: CheckStatus) {
     }
 }
 
+private fun scanVisibleApps(context: Context): List<InstalledApp> {
+    val pm = context.packageManager
+    return runCatching {
+        pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            .asSequence()
+            .filter { it.packageName != context.packageName }
+            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+            .map { info ->
+                val label = runCatching { pm.getApplicationLabel(info).toString() }
+                    .getOrDefault(info.packageName)
+                val installer = runCatching {
+                    if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(info.packageName).installingPackageName
+                    else @Suppress("DEPRECATION") pm.getInstallerPackageName(info.packageName)
+                }.getOrNull()
+                InstalledApp(
+                    packageName = info.packageName,
+                    label = label,
+                    note = if (installer == null) "Sumber pemasangan tidak diketahui — tinjau manual."
+                    else "Installer: $installer",
+                    review = installer == null
+                )
+            }
+            .sortedWith(compareByDescending<InstalledApp> { it.review }.thenBy { it.label.lowercase() })
+            .toList()
+    }.getOrDefault(emptyList())
+}
+
+private fun scheduleSecurityMonitor(context: Context) {
+    val request = PeriodicWorkRequestBuilder<SecurityMonitorWorker>(12, TimeUnit.HOURS).build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        "android_shield_periodic_security_check",
+        ExistingPeriodicWorkPolicy.KEEP,
+        request
+    )
+}
+
 private fun runSecurityChecks(context: Context): List<SecurityCheck> {
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     val adb = runCatching {
@@ -245,10 +335,8 @@ private fun runSecurityChecks(context: Context): List<SecurityCheck> {
     val devOptions = runCatching {
         Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
     }.getOrDefault(false)
-
     val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val network = connectivity.activeNetwork
-    val capabilities = network?.let { connectivity.getNetworkCapabilities(it) }
+    val capabilities = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
     val hasInternet = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     val vpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
@@ -259,38 +347,36 @@ private fun runSecurityChecks(context: Context): List<SecurityCheck> {
         vpn -> "VPN"
         else -> "Tidak terhubung / jaringan tidak diketahui"
     }
-
     return listOf(
         SecurityCheck("Koneksi jaringan", transport,
             if (hasInternet && validated) CheckStatus.OK else CheckStatus.WARNING, "network"),
         SecurityCheck("Validasi koneksi internet",
-            if (validated) "Android menandai koneksi tervalidasi. Ini tidak membuktikan situs atau jaringan bebas ancaman."
+            if (validated) "Android menandai koneksi tervalidasi; ini bukan jaminan jaringan bebas ancaman."
             else "Koneksi belum tervalidasi atau tidak tersedia.",
             if (validated) CheckStatus.OK else CheckStatus.WARNING, "network"),
         SecurityCheck("Status VPN",
-            if (vpn) "Transport VPN terdeteksi. Periksa apakah VPN yang digunakan tepercaya."
-            else "Tidak ada transport VPN yang terdeteksi. VPN tidak wajib untuk semua jaringan.",
+            if (vpn) "Transport VPN terdeteksi." else "Tidak ada transport VPN terdeteksi; VPN tidak wajib untuk semua jaringan.",
             CheckStatus.INFO, "network"),
         SecurityCheck("Kunci layar",
-            if (keyguard.isDeviceSecure) "PIN, pola, sandi, atau biometrik perangkat tersedia."
-            else "Belum ada kunci layar aman. Atur kunci layar di Setelan.",
+            if (keyguard.isDeviceSecure) "Kunci layar aman tersedia." else "Kunci layar aman belum diatur.",
             if (keyguard.isDeviceSecure) CheckStatus.OK else CheckStatus.WARNING, "device"),
         SecurityCheck("USB debugging (ADB)",
-            if (adb) "ADB aktif. Matikan jika tidak sedang digunakan."
-            else "ADB tidak aktif.",
+            if (adb) "ADB aktif. Matikan jika tidak sedang digunakan." else "ADB tidak aktif.",
             if (adb) CheckStatus.WARNING else CheckStatus.OK, "device"),
         SecurityCheck("Opsi pengembang",
-            if (devOptions) "Opsi pengembang aktif. Tinjau pengaturan debugging."
-            else "Opsi pengembang tidak aktif.",
+            if (devOptions) "Opsi pengembang aktif; tinjau pengaturan debugging." else "Opsi pengembang tidak aktif.",
             if (devOptions) CheckStatus.INFO else CheckStatus.OK, "device"),
-        SecurityCheck("Patch keamanan Android",
-            "Level patch: ${Build.VERSION.SECURITY_PATCH.ifBlank { "Tidak tersedia" }}",
-            CheckStatus.INFO, "device"),
-        SecurityCheck("Versi Android",
-            "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
-            CheckStatus.INFO, "device")
+        SecurityCheck("Patch keamanan Android", "Level patch: ${Build.VERSION.SECURITY_PATCH.ifBlank { "Tidak tersedia" }}", CheckStatus.INFO, "device"),
+        SecurityCheck("Versi Android", "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}", CheckStatus.INFO, "device")
     )
 }
+
+private data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val note: String,
+    val review: Boolean
+)
 
 private data class SecurityCheck(
     val title: String,
