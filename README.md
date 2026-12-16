@@ -1,27 +1,31 @@
 # Android Shield — Pertahanan Android
 
-Aplikasi Android native berbasis Kotlin + Jetpack Compose untuk menampilkan pemeriksaan keamanan dasar perangkat.
+Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasar pada perangkat Android tanpa root.
 
-## Fitur versi awal
-- Status kunci layar.
-- Informasi level patch keamanan Android.
-- Pemeriksaan status USB debugging (ADB).
-- Pemeriksaan opsi pengembang.
-- Tombol pemeriksaan ulang.
-- Antarmuka dashboard gelap.
+## Versi 1.1.0
+- Dashboard keamanan.
+- Pemeriksaan kunci layar, patch Android, ADB, dan opsi pengembang.
+- Pemeriksaan status koneksi, validasi internet Android, jenis transport, dan indikasi VPN.
+- App Lock biometrik untuk fitur internal aplikasi.
+- Ringkasan temuan lokal.
 
-## Cara membuka
-1. Clone repository.
-2. Buka folder hasil clone di Android Studio.
-3. Gunakan JDK 17 dan Android SDK 35.
-4. Sinkronkan Gradle, lalu jalankan pada perangkat Android.
+## Build
+- Android Studio
+- JDK 17
+- Android SDK 35
+- Gradle sync, lalu jalankan modul `:app`.
 
-## Batasan keamanan
-Aplikasi Android biasa berjalan di sandbox dan tidak dapat mengambil alih perlindungan inti OS. Aplikasi ini tidak menjanjikan perlindungan 100%, tidak memindai isi privat aplikasi lain, dan tidak memblokir semua serangan. Pemeriksaan yang belum tersedia harus ditampilkan sebagai belum diketahui, bukan dianggap aman.
+## Batasan penting
+- Pemeriksaan jaringan hanya membaca status konektivitas Android; bukan inspeksi paket, audit TLS menyeluruh, atau deteksi semua serangan.
+- App Lock melindungi fitur internal aplikasi ini saja, bukan aplikasi lain di perangkat.
+- Anti-malware penuh memerlukan pendekatan yang sesuai kebijakan Google Play dan tidak dapat membaca data privat aplikasi lain.
+- Pemantauan latar belakang/notifikasi belum diimplementasikan pada versi ini.
+- Play Integrity membutuhkan backend tepercaya untuk memverifikasi token. Jangan menyimpan rahasia server di APK.
+- Tidak ada aplikasi yang dapat menjamin perangkat 100% tidak bisa diretas.
 
-## Rencana pengembangan
-- Integrasi Play Integrity API dengan backend untuk memverifikasi integritas aplikasi.
-- BiometricPrompt untuk mengunci fitur sensitif di dalam aplikasi.
-- Penyimpanan lokal terenkripsi untuk data milik aplikasi.
-- Riwayat pemeriksaan dan notifikasi peringatan.
-- Audit dependensi dan pengujian keamanan sebelum rilis.
+## Roadmap
+1. Pemindaian daftar aplikasi yang terlihat oleh Android dengan indikator risiko transparan.
+2. Security Monitor memakai WorkManager dan notifikasi dengan izin pengguna.
+3. Integrasi Play Integrity API + backend HTTPS.
+4. Penyimpanan preferensi dan riwayat pemeriksaan secara aman.
+5. Pengujian perangkat nyata, audit dependensi, dan hardening release.
