@@ -2,12 +2,13 @@
 
 Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasar pada perangkat Android tanpa root.
 
-## Versi 1.1.0
-- Dashboard keamanan.
-- Pemeriksaan kunci layar, patch Android, ADB, dan opsi pengembang.
-- Pemeriksaan status koneksi, validasi internet Android, jenis transport, dan indikasi VPN.
-- App Lock biometrik untuk fitur internal aplikasi.
-- Ringkasan temuan lokal.
+## Versi 2.0.0
+- Inventaris aplikasi non-sistem yang terlihat oleh Android.
+- Indikator untuk meninjau aplikasi dengan sumber pemasangan yang tidak diketahui (bukan deteksi malware).
+- Pemeriksaan kondisi perangkat dan konektivitas.
+- Pemantauan berkala menggunakan WorkManager (interval 12 jam).
+- Notifikasi untuk kondisi kunci layar tidak aman atau ADB aktif, jika izin notifikasi diberikan.
+- App Lock contoh yang benar-benar mensyaratkan autentikasi sebelum merender halaman internal.
 
 ## Build
 - Android Studio
@@ -15,17 +16,17 @@ Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasa
 - Android SDK 35
 - Gradle sync, lalu jalankan modul `:app`.
 
-## Batasan penting
-- Pemeriksaan jaringan hanya membaca status konektivitas Android; bukan inspeksi paket, audit TLS menyeluruh, atau deteksi semua serangan.
-- App Lock melindungi fitur internal aplikasi ini saja, bukan aplikasi lain di perangkat.
-- Anti-malware penuh memerlukan pendekatan yang sesuai kebijakan Google Play dan tidak dapat membaca data privat aplikasi lain.
-- Pemantauan latar belakang/notifikasi belum diimplementasikan pada versi ini.
-- Play Integrity membutuhkan backend tepercaya untuk memverifikasi token. Jangan menyimpan rahasia server di APK.
-- Tidak ada aplikasi yang dapat menjamin perangkat 100% tidak bisa diretas.
+## Batasan dan privasi
+- Android membatasi visibilitas paket. Daftar aplikasi dapat tidak lengkap; proyek ini tidak meminta QUERY_ALL_PACKAGES.
+- Sumber installer yang tidak diketahui bukan bukti bahwa aplikasi berbahaya. Tinjau aplikasi secara manual dan gunakan Google Play Protect.
+- WorkManager berjalan berkala, bukan real-time; Android dapat menunda pekerjaan untuk optimasi baterai.
+- Notifikasi memerlukan izin runtime pada Android 13 ke atas.
+- App Lock hanya melindungi halaman internal contoh di aplikasi ini, bukan aplikasi lain.
+- Pemeriksaan jaringan hanya membaca status konektivitas Android.
+- Play Integrity belum aktif. Diperlukan konfigurasi Google Play Console/Cloud dan backend HTTPS untuk memverifikasi token; jangan pernah menyimpan rahasia server di APK.
+- Tidak ada aplikasi yang dapat menjamin perangkat 100% bebas peretasan.
 
-## Roadmap
-1. Pemindaian daftar aplikasi yang terlihat oleh Android dengan indikator risiko transparan.
-2. Security Monitor memakai WorkManager dan notifikasi dengan izin pengguna.
-3. Integrasi Play Integrity API + backend HTTPS.
-4. Penyimpanan preferensi dan riwayat pemeriksaan secara aman.
-5. Pengujian perangkat nyata, audit dependensi, dan hardening release.
+## Tahap berikutnya
+1. Implementasi Play Integrity Standard API dan endpoint backend verifikasi.
+2. Riwayat temuan lokal dan pengaturan jadwal.
+3. Pengujian kompatibilitas Android 8–15, audit dependensi, dan hardening release.
