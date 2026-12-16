@@ -2,7 +2,13 @@
 
 Aplikasi Android native Kotlin + Jetpack Compose untuk pemeriksaan keamanan dasar pada perangkat Android tanpa root.
 
-## Versi 2.0.0
+## Versi 2.1.0
+- Inventaris aplikasi non-sistem yang terlihat oleh Android.
+- Indikator tinjauan berdasarkan sumber pemasangan yang tidak diketahui dan izin sensitif yang diizinkan.
+- Permission Analyzer untuk kamera, mikrofon, lokasi, kontak, telepon, SMS, media, penyimpanan, notifikasi, dan sensor.
+- Ringkasan izin yang diminta serta status izin saat ini (diizinkan/belum diizinkan).
+
+## Riwayat versi 2.0.0
 - Inventaris aplikasi non-sistem yang terlihat oleh Android.
 - Indikator untuk meninjau aplikasi dengan sumber pemasangan yang tidak diketahui (bukan deteksi malware).
 - Pemeriksaan kondisi perangkat dan konektivitas.
