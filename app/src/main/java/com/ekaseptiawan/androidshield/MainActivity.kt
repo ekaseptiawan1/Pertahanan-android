@@ -38,9 +38,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +66,12 @@ class MainActivity : FragmentActivity() {
         setContent {
             var report by remember { mutableStateOf(runSecurityChecks(this)) }
             var apps by remember { mutableStateOf(scanVisibleApps(this)) }
+            val historyDatabase = remember { SecurityHistoryDatabase.getInstance(applicationContext) }
+            var history by remember { mutableStateOf(emptyList<SecurityScanHistory>()) }
+            val coroutineScope = rememberCoroutineScope()
+            LaunchedEffect(Unit) {
+                history = historyDatabase.historyDao().getLatest()
+            }
             var protectedPageOpen by remember { mutableStateOf(false) }
             var biometricMessage by remember { mutableStateOf("Halaman terlindungi hanya terbuka setelah autentikasi berhasil.") }
             var monitorMessage by remember { mutableStateOf("Aktifkan izin agar Android Shield dapat menampilkan notifikasi.") }
@@ -113,6 +125,21 @@ class MainActivity : FragmentActivity() {
                             Button(onClick = {
                                 report = runSecurityChecks(this@MainActivity)
                                 apps = scanVisibleApps(this@MainActivity)
+                                val snapshotApps = apps
+                                val snapshotReport = report
+                                coroutineScope.launch {
+                                    historyDatabase.historyDao().insert(
+                                        SecurityScanHistory(
+                                            scannedAt = System.currentTimeMillis(),
+                                            visibleApps = snapshotApps.size,
+                                            appsNeedingReview = snapshotApps.count { it.needsReview },
+                                            sensitivePermissions = snapshotApps.sumOf { it.permissions.size },
+                                            grantedSensitivePermissions = snapshotApps.sumOf { app -> app.permissions.count { it.granted } },
+                                            warningChecks = snapshotReport.count { it.status == CheckStatus.WARNING }
+                                        )
+                                    )
+                                    history = historyDatabase.historyDao().getLatest()
+                                }
                             }, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                 Text("  Periksa ulang perangkat & aplikasi")
@@ -172,6 +199,29 @@ class MainActivity : FragmentActivity() {
                         item {
                             Text("Catatan: Android membatasi visibilitas paket. Daftar ini tidak selalu mencakup semua aplikasi; Android Shield tidak membaca data privat aplikasi lain.",
                                 color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
+                        item { SectionTitle("SECURITY HISTORY") }
+                        item {
+                            SecurityCard(
+                                "Riwayat pemeriksaan tersimpan",
+                                "Menampilkan maksimal 50 hasil pemeriksaan terbaru di penyimpanan lokal perangkat. Data tidak dikirim ke server.",
+                                CheckStatus.INFO
+                            )
+                        }
+                        items(history, key = { "history-${it.id}" }) { record ->
+                            val dateText = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+                                .format(Date(record.scannedAt))
+                            SecurityCard(
+                                dateText,
+                                "Aplikasi terlihat: ${record.visibleApps} · Perlu ditinjau: ${record.appsNeedingReview}\nIzin sensitif: ${record.sensitivePermissions} · Diizinkan: ${record.grantedSensitivePermissions}\nPemeriksaan perangkat berstatus perhatian: ${record.warningChecks}",
+                                if (record.appsNeedingReview > 0 || record.warningChecks > 0) CheckStatus.WARNING else CheckStatus.OK
+                            )
+                        }
+                        item {
+                            if (history.isEmpty()) {
+                                Text("Belum ada riwayat. Tekan tombol Periksa ulang untuk menyimpan hasil pertama.",
+                                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         item { SectionTitle("NETWORK SECURITY") }
                         items(report.filter { it.group == "network" }) { check ->
