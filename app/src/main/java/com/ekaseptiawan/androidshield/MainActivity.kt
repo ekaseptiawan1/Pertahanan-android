@@ -62,11 +62,12 @@ class MainActivity : ComponentActivity() {
             var apps by remember { mutableStateOf(scanVisibleApps(this)) }
             var protectedPageOpen by remember { mutableStateOf(false) }
             var biometricMessage by remember { mutableStateOf("Halaman terlindungi hanya terbuka setelah autentikasi berhasil.") }
+            var monitorMessage by remember { mutableStateOf("Aktifkan izin agar Android Shield dapat menampilkan notifikasi.") }
 
             val notificationPermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
-                biometricMessage = if (granted) "Izin notifikasi diberikan." else "Notifikasi belum diizinkan. Pemantauan tetap berjalan, tetapi pemberitahuan tidak dapat ditampilkan."
+                monitorMessage = if (granted) "Izin notifikasi diberikan." else "Notifikasi belum diizinkan. Pemantauan tetap berjalan, tetapi pemberitahuan tidak dapat ditampilkan."
             }
 
             MaterialTheme(
@@ -203,11 +204,12 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        biometricMessage = "Izin notifikasi sudah tersedia atau tidak diperlukan pada versi Android ini."
+                                        monitorMessage = "Izin notifikasi sudah tersedia atau tidak diperlukan pada versi Android ini."
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Izinkan notifikasi keamanan") }
+                            Text(monitorMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                         item { SectionTitle("CLOUD SECURITY · PLAY INTEGRITY") }
                         item {
@@ -254,8 +256,6 @@ private fun authenticateForProtectedPage(activity: MainActivity, onSuccess: () -
     prompt.authenticate(info)
 }
 
-private var currentActivity: MainActivity? = null
-
 @androidx.compose.runtime.Composable
 private fun SectionTitle(title: String) {
     Text(title, color = Color(0xFF55D6BE), style = MaterialTheme.typography.titleSmall)
@@ -301,9 +301,10 @@ private fun scanVisibleApps(context: Context): List<InstalledApp> {
             .map { info ->
                 val label = runCatching { pm.getApplicationLabel(info).toString() }
                     .getOrDefault(info.packageName)
+                @Suppress("DEPRECATION")
                 val installer = runCatching {
                     if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(info.packageName).installingPackageName
-                    else @Suppress("DEPRECATION") pm.getInstallerPackageName(info.packageName)
+                    else pm.getInstallerPackageName(info.packageName)
                 }.getOrNull()
                 InstalledApp(
                     packageName = info.packageName,
